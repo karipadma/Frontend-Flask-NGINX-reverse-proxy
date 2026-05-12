@@ -1,0 +1,209 @@
+Complete Deployment Guide (Frontend + Flask + NGINX)
+You are deploying:
+Frontend  → HTMLBackend   → Flask (Python)Proxy     → NGINXServer    → EC2 Ubuntu
+
+Final Architecture
+Browser   ↓NGINX :80   ↓Flask App :5000
+
+STEP 1 — Launch EC2
+Create Ubuntu EC2 instance in Amazon Web Services.
+Allow inbound rules in Security Group:
+TypePortSSH22HTTP80Custom TCP5000
+
+STEP 2 — Connect to EC2
+ssh -i key.pem ubuntu@YOUR_PUBLIC_IP
+
+STEP 3 — Install Packages
+Update server:
+sudo apt update
+Install Python + NGINX:
+sudo apt install python3-pip nginx -y
+Install Flask:
+pip3 install flask
+
+STEP 4 — Create Project Directory
+Go to home:
+cd ~
+Create project folder:
+mkdir fullstack-app
+Move inside:
+cd fullstack-app
+
+STEP 5 — Create Backend File
+Create backend file:
+vi app.py
+Press:
+i
+Paste this:
+from flask import Flask, jsonifyapp = Flask(__name__)@app.route('/api/message')def message():    return jsonify({        "status": "success",        "message": "Hello from Python Backend EC2!"    })@app.route('/')def home():    return "Python Backend Running"if __name__ == '__main__':    app.run(host='0.0.0.0', port=5000)
+Save:
+ESC:wq
+
+STEP 6 — Run Backend
+python3 app.py
+You should see:
+Running on http://0.0.0.0:5000
+DO NOT close this terminal now.
+
+STEP 7 — Test Backend
+Open browser:
+http://YOUR_PUBLIC_IP:5000
+Output:
+Python Backend Running
+Test API:
+http://YOUR_PUBLIC_IP:5000/api/message
+Output:
+{  "message": "Hello from Python Backend EC2!",  "status": "success"}
+
+STEP 8 — Create Frontend Directory
+Open new terminal and reconnect to EC2.
+Go project folder:
+cd ~/fullstack-app
+Create frontend folder:
+mkdir frontend
+Move inside:
+cd frontend
+
+STEP 9 — Create Frontend HTML
+Create file:
+vi index.html
+Press:
+i
+Paste this:
+Save:<!DOCTYPE html>
+<html>
+<head>
+    <title>Frontend EC2</title>
+
+    <style>
+        body {
+            font-family: Arial;
+            text-align: center;
+            margin-top: 100px;
+            background: #f4f4f4;
+        }
+
+        .box {
+            background: white;
+            width: 500px;
+            margin: auto;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0px 0px 10px gray;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: green;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        #result {
+            margin-top: 20px;
+            color: blue;
+            font-size: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="box">
+    <h1>Frontend EC2</h1>
+
+    <button onclick="getData()">
+        Fetch Backend Data
+    </button>
+
+    <div id="result"></div>
+</div>
+
+<script>
+async function getData() {
+
+    const response = await fetch("/api/message");
+
+    const data = await response.json();
+
+    document.getElementById("result").innerHTML =
+        data.message;
+}
+</script>
+
+</body>
+</html>
+
+ESC:wq
+
+STEP 10 — Move Frontend to NGINX Directory
+Copy frontend file:
+sudo cp index.html /var/www/html/
+
+STEP 11 — Configure NGINX
+Open config:
+sudo vi /etc/nginx/nginx.conf
+Inside:
+http {}
+Add this server block:
+server {
+    listen 80;
+    server_name YOUR_PUBLIC_IP;
+
+    root /var/www/html;
+    index index.html;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:5000;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+Save:
+ESC:wq
+
+STEP 12 — Test NGINX
+sudo nginx -t
+If success:
+syntax is oktest is successful
+
+STEP 13 — Restart NGINX
+sudo systemctl restart nginx
+Enable auto start:
+sudo systemctl enable nginx
+
+STEP 14 — Open Browser
+Open:
+http://YOUR_PUBLIC_IP
+You will see:
+Frontend EC2[ Fetch Backend Data ]
+Click button.
+You should get:
+Hello from Python Backend EC2!
+
+FINAL FLOW
+Browser   ↓NGINX serves index.html   ↓JavaScript calls /api/message   ↓NGINX reverse proxy   ↓Flask Backend :5000   ↓JSON Response   ↓Frontend Displays Result
+
+Final Project Structure
+fullstack-app/│├── app.py│└── frontend/    └── index.html
+NGINX serves:
+/var/www/html/index.html
+
+IMPORTANT CONCEPT
+Why fetch("/api/message") Works
+Browser sends:
+http://YOUR_IP/api/message
+NGINX receives request.
+This block:
+location /api/
+forwards request to:
+127.0.0.1:5000
+which is Flask.
+This is called:
+
+
